@@ -141,8 +141,8 @@ microphone, no virtual audio driver. Commands go to the same targets as the pick
 
 ## Plugins
 
-Settings › **Manage plugins** lists optional add-ons; install one and switch it on. They update on their own, without a
-new Lumea release (see [plugins/README.md](plugins/README.md) for how they work and how to
+Settings › **Manage plugins** lists optional add-ons; install one and switch it on. Updates are installed from the same
+page, without a new Lumea release (see [plugins/README.md](plugins/README.md) for how they work and how to
 write one). **Random color** is the small example to start from.
 
 **Remote control** drives Lumea from a phone, tablet or another computer's browser on the same network: colour,
@@ -154,9 +154,9 @@ paired browser, and the port can be changed if something else uses it.
 
 ## Privacy
 
-Once a day Lumea sends an anonymous ping to Google Analytics: a random install id and the app version. Nothing else —
-**no device names, no addresses, no colors.** Turn it off any time by unchecking **Send anonymous usage stats** in
-settings.
+Once a day Lumea sends an anonymous ping to Google Analytics: a random install id, the app name and version. Days
+missed offline are sent late, at most two. Nothing else — **no device names, no addresses, no colors.** Turn it off
+any time by unchecking **Send anonymous usage stats** in settings.
 
 ## Layout
 

@@ -98,9 +98,10 @@ published from the repository, so they update without a new Lumea release.
 <details class="faq" markdown="1">
 <summary>Does Lumea collect any data?</summary>
 
-Once a day it sends an anonymous ping to Google Analytics: a random install id
-and the app version. **No device names, no addresses, no colours.** Turn it off
-any time by unchecking **Send anonymous usage stats** in Settings.
+Once a day it sends an anonymous ping to Google Analytics: a random install id,
+the app name and version; days missed offline are sent late, at most two.
+**No device names, no addresses, no colours.** Turn it off any time by
+unchecking **Send anonymous usage stats** in Settings.
 
 </details>
 

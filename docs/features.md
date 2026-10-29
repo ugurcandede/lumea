@@ -161,8 +161,8 @@ music, the device list and the settings are all there.
 ## Plugins
 
 **Settings › Manage plugins** lists optional add-ons. Install one, switch it on,
-and it runs inside Lumea — no restart. Plugins update on their own, without a
-new Lumea release; a failed download leaves the old copy untouched.
+and it runs inside Lumea — no restart. Plugins update from the same page,
+without a new Lumea release; a failed download leaves the old copy untouched.
 
 Writing one is a folder of Python with a `Plugin` class. See
 [plugins/README.md](https://github.com/ugurcandede/Lumea/blob/master/plugins/README.md)
@@ -200,8 +200,9 @@ for the contract; **Random color** is the small example.
 - **Light and dark**, following the system or fixed.
 - **Updates itself.** On Windows the new exe swaps in and restarts; on macOS
   through Homebrew. A dismissed version stays hidden until a newer one ships.
-- **Privacy.** One anonymous ping a day — a random install id and the version.
-  Switch it off in Settings.
+- **Privacy.** One anonymous ping a day — a random install id, the app name and
+  version; days missed offline are sent late, at most two. Switch it off in
+  Settings.
 
 </div>
 <div class="shot">

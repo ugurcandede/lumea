@@ -114,10 +114,10 @@ picked on its own. Effects work on it too.
 ## Plugins
 
 **Settings › Manage plugins** lists optional add-ons. Install one and switch it
-on; plugins update on their own, without a new Lumea release. **Needs a newer
-Lumea** on a plugin means it was written for a newer app than yours — update
-Lumea; **Needs a plugin update** means the installed copy predates this Lumea's
-plugin API — press **Update**.
+on; plugins update from the same page, without a new Lumea release. **Needs a
+newer Lumea** on a plugin means it was written for a newer app than yours —
+update Lumea; **Needs a plugin update** means the installed copy predates this
+Lumea's plugin API — press **Update**.
 
 **Remote control** drives Lumea from a phone, tablet or another computer's
 browser on the same network: colour, brightness, presets, effects, music, the
