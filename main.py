@@ -62,6 +62,8 @@ def main() -> None:
     close_event = asyncio.Event()
 
     win = LedController(close_event)
+    if updates.install_kind() == "exe":
+        updates.pin_to_exe(win)  # before show: the taskbar button is made from it
     win.show()
     analytics.start()
 

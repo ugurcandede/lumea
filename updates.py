@@ -23,6 +23,7 @@ Everything runs on the Qt loop: QNetworkAccessManager for the API call and the
 download, QProcess for brew. No threads.
 """
 
+import ctypes
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -213,6 +215,57 @@ def cleanup_old_unpacks():
     for folder in root.iterdir():
         if folder.is_dir() and folder != here and re.fullmatch(r"\d+(\.\d+)+", folder.name):
             shutil.rmtree(folder, ignore_errors=True)
+
+
+class _Guid(ctypes.Structure):
+    _fields_ = [("data1", ctypes.c_ulong), ("data2", ctypes.c_ushort), ("data3", ctypes.c_ushort),
+                ("data4", ctypes.c_ubyte * 8)]
+
+
+class _PropertyKey(ctypes.Structure):
+    _fields_ = [("fmtid", _Guid), ("pid", ctypes.c_ulong)]
+
+
+class _PropVariant(ctypes.Structure):
+    # A PROPVARIANT holding a string (VT_LPWSTR); the rest of its union is padding.
+    _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                ("r3", ctypes.c_ushort), ("text", ctypes.c_wchar_p), ("pad", ctypes.c_void_p)]
+
+
+def _guid(text):
+    u = uuid.UUID(text)
+    return _Guid(u.time_low, u.time_mid, u.time_hi_version, (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+
+
+_APP_MODEL = "9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"   # the System.AppUserModel.* properties
+
+
+def pin_to_exe(window):
+    """Make a taskbar / Start pin of the running window launch app_exe().
+
+    The process Windows sees is Nuitka's unpacked copy, <cache>/ugurcandede/Lumea/
+    <version>/Lumea.exe, which the next update deletes (cleanup_old_unpacks); left to
+    itself the shell pins that, and the pin breaks on every update. These window
+    properties tell it what to pin instead: the exe the user launched, which an update
+    replaces in place."""
+    exe = app_exe()
+    values = {5: "ugurcandede.Lumea",          # ID: without it the relaunch ones are ignored
+              2: f'"{exe}"',                  # RelaunchCommand
+              3: f"{exe},0",                  # RelaunchIconResource
+              4: "Lumea"}                     # RelaunchDisplayNameResource
+    store = ctypes.c_void_p()
+    if ctypes.windll.shell32.SHGetPropertyStoreForWindow(
+            ctypes.c_void_p(int(window.winId())), ctypes.byref(_guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")),
+            ctypes.byref(store)) != 0:
+        log.warning("no property store for the window: pins will point at the unpacked exe")
+        return
+    vtbl = ctypes.cast(store, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents   # IPropertyStore
+    set_value = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_PropertyKey),
+                                   ctypes.POINTER(_PropVariant))(vtbl[6])
+    for pid, text in values.items():
+        set_value(store, _PropertyKey(_guid(_APP_MODEL), pid), _PropVariant(31, 0, 0, 0, text))
+    ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])(store)      # Commit
+    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])(store)     # Release
 
 
 def swap_executable(exe, new):
