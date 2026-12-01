@@ -61,8 +61,8 @@ python main.py
 ## Usage
 
 1. **Scan** — lists nearby strips.
-2. **Tick** the strips you want, then press **Connect**. Double-click a row to set an **alias**; the bin icon (or a
-   right-click) forgets a saved strip.
+2. **Tick** the strips you want, then press **Connect**. Double-click a row to set an **alias**; the bin icon (or
+   right-click › **Forget this strip**) forgets a saved strip.
 3. Pick the target with the **Editing** chips — **All** ticked strips, or any you pick — then use the **color picker**
    (or type a hex colour), **brightness** and **power**; commands go to every connected target at once.
 4. **Presets** — the 12 dots: left-click applies, right-click saves the current color.
@@ -105,7 +105,7 @@ If a SteelSeries **Apex 3** keyboard or **Rival 650** mouse is plugged in, Lumea
 
 - **Driverless** — pure USB HID via [`hidapi`](https://pypi.org/project/hidapi/), like the MSI plugin.
 - **Static color only**, following the picker and Lumea's effects. No brick risk (plain HID output reports; nothing is written to onboard flash).
-- Verified on an **Apex 3** and a **Rival 650**. Other SteelSeries models are detected and left alone.
+- Verified on an **Apex 3** and a **Rival 650**. Other SteelSeries models are ignored.
 
 ## Effects
 
@@ -130,14 +130,36 @@ microphone, no virtual audio driver. Commands go to the same targets as the pick
 - **Spectrum** — bass drives red, mids green, treble blue.
 - **Beat** — steps through your presets on every beat.
 - **Flow** — the hue keeps turning, faster the louder the music.
-- **Sensitivity** — how loud the music must be to light up fully. It doesn't adapt to the track: raise it for
-  quiet tracks, lower it if everything sits at full.
-- **Low / Mid / High** — turn a band down when it dominates (usually the bass). Spectrum's red, green and blue
-  follow them.
+- **Meter** — like a VU meter: the color says how loud, from your quiet color through the middle one to the peak
+  one (green, yellow, red by default; pick them under **Colors**).
+- **It adapts to the track.** The light follows how loud the music is now compared with its last few seconds, so a
+  quiet track lights up like a loud one. **Brightness** alone sets how bright the peaks get. Silence and steady noise
+  (hiss, room tone) stay dark; a held chord or a vocal lights like the rest.
+- **Low / High limit** — the two handles on the level bar: the part of the music the light responds to. Quieter
+  than the low limit stays dark, louder than the high limit is full. Drag the low one right to keep only the strong
+  beats; drag the high one left for more light. Both act at once. (Flow's dim drift fades as the low limit rises.)
+- **Gain** — **−** / **+** turn the music down or up before the limits, by up to 20% in steps of 5%, the same factor
+  either way (+20%: ×1.2, −20%: ÷1.2): more gain lets more of it past the limits, less lets less (with tight
+  limits, −20% can keep the light dark). Hold a button to keep stepping.
+- **Spread** — widens the music's ups and downs before the limits, so its loud moments reach the high limit
+  (full) and its quiet ones the low limit (dark) more often; 0 is the music as heard. In Spectrum it pulls Low, Mid
+  and High apart instead, so the color follows whichever band leads. Gain and the limits never change Spectrum's
+  colors, only how bright they are.
+- The light rises at once with a beat and falls back quickly, so it is dark again between beats.
+- **Low / Mid / High** — the sliders under each part of the spectrum: how much each band drives the light, relative
+  to the strongest; Spectrum's red, green and blue follow them.
+- **Auto** — listens for about 8 seconds and sets Spread and Low / Mid / High for what's playing in the current
+  mode (the band carrying the rhythm leads); Gain and the limits stay as you set them.
+- **The live view**, in two parts. **Listens to**: the spectrum shows where the sound is, low to high. **Reacts**: the
+  level bar marks how loud it is now against the last few seconds, after Gain and Spread, between the two limit
+  handles: left of the low one the light is dark, right of the high one full; the bar fills up to the mark, bright
+  between the limits for what the light gets. In Meter a VU meter in its colors
+  sits under it; the dot at its end shows the color being sent.
+- **Off**: click the lit mode chip again.
 - **Bluetooth strips may lag behind the music.** BLE only carries so many color updates a second, and fewer the more
   strips are connected; frames it can't keep up with are dropped. The USB devices (MSI, SteelSeries) follow closely.
-- Listens to the default output device at the moment a mode starts; after switching speakers or headphones, pick the
-  mode again.
+- Listens to the default output device at the moment Music starts; after switching speakers or headphones, turn Music
+  off and pick the mode again.
 
 ## Plugins
 
@@ -154,7 +176,8 @@ paired browser, and the port can be changed if something else uses it.
 
 ## Privacy
 
-Once a day Lumea sends an anonymous ping to Google Analytics: a random install id, the app name and version. Days
+Once a day Lumea sends an anonymous ping to Google Analytics: a random install id, the app name and version (plus the
+timestamp and session fields GA needs to count a ping). Days
 missed offline are sent late, at most two. Nothing else — **no device names, no addresses, no colors.** Turn it off
 any time by unchecking **Send anonymous usage stats** in settings.
 
@@ -176,7 +199,7 @@ plugin_host.py     downloads, loads and runs plugins
 plugin_runtime.py  libraries bundled for plugins (hidapi, numpy, …)
 plugins/           the plugins: msi, steelseries, music, remote-control, random_color (see plugins/README.md)
 tools/plugins.py   maintains and checks plugins/version.json
-docs/              the website (GitHub Pages): landing page, features, guide, FAQ, download
+docs/              the guide and FAQ, which the website (ugurcandede.github.io/apps/lumea) reads at its build
 ```
 
 ---

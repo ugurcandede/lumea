@@ -1462,9 +1462,23 @@ class LedController(QWidget):
         return {a for a in self._selected if a in self._in_range} \
             - self._manager.connected_addresses()
 
+    def _strip_order(self):
+        # Connected strips first (live: linked, or wanted and only idle-released,
+        # so the list doesn't reshuffle when idle lets go), each group by name.
+        return sorted(self._known, key=lambda a: (not self._live(a), self._display(a).lower()))
+
+    def _order_cards(self):
+        # Move the existing cards into list order: the USB devices, then _strip_order.
+        cards = [self._cards[a] for a in [*self._devices, *self._strip_order()] if a in self._cards]
+        if [self._device_vbox.itemAt(i).widget() for i in range(len(cards))] == cards:
+            return
+        for i, card in enumerate(cards):
+            self._device_vbox.removeWidget(card)
+            self._device_vbox.insertWidget(i, card)
+
     def _rebuild_list(self):
         # Drop every existing card, then rebuild: the USB devices plugins added
-        # first, then the BLE strips sorted by display name.
+        # first, then the BLE strips in _strip_order.
         for card in self._cards.values():
             card.deleteLater()
         self._cards.clear()
@@ -1502,7 +1516,7 @@ class LedController(QWidget):
             self._cards[device_id] = card
             self._device_vbox.insertWidget(self._device_vbox.count() - 1, card)
 
-        for address in sorted(self._known, key=lambda a: self._display(a).lower()):
+        for address in self._strip_order():
             card = _DeviceCard(address, self._display(address), address in self._selected)
             card.toggled.connect(self._on_card_toggled)
             card.renameRequested.connect(self._on_card_rename)
@@ -1538,6 +1552,7 @@ class LedController(QWidget):
             card.set_name(self._display(address))
             card.set_status(self._manager.is_connected(address),
                             self._reachable(address), self._present(address))
+            self._order_cards()                # a strip that connects or drops moves
         self._update_controls_visibility()
 
     def _conn_summary(self):

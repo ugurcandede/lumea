@@ -148,7 +148,7 @@ def main(command):
         elif entry.get("files") != files or entry.get("requires") != requires:
             problems.append(f"{pid}: version.json is out of date: run `python tools/plugins.py index`")
     if command == "index":
-        INDEX.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        INDEX.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n")   # LF, as .gitattributes wants
     for p in problems:
         print(f"error: {p}")
     if not problems:

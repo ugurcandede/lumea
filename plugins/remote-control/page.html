@@ -216,10 +216,15 @@
       <div id="music-box">
         <div class="row"><h2>Music</h2><div class="chips" id="music"></div></div>
         <div id="music-tune" hidden>
-          <div class="slider" style="margin-top:8px"><label for="sens">Sensitivity</label><input type="range" id="sens" min="1" max="100"><output id="sens-v"></output></div>
+          <div class="slider" style="margin-top:8px"><label>Gain</label><button id="gain-down" class="btn small">−</button><output id="gain-v"></output><button id="gain-up" class="btn small">+</button></div>
+          <div class="slider" style="margin-top:8px"><label for="limit-low">Low limit</label><input type="range" id="limit-low" min="0" max="100"><output id="limit-low-v"></output></div>
+          <div class="slider" style="margin-top:8px"><label for="limit-high">High limit</label><input type="range" id="limit-high" min="0" max="100"><output id="limit-high-v"></output></div>
+          <div class="slider" style="margin-top:8px"><label for="dynamics">Spread</label><input type="range" id="dynamics" min="0" max="100"><output id="dynamics-v"></output></div>
+          <div class="slider" id="meter-colors" style="margin-top:8px"><label>Colors</label><input type="color" id="meter-c0" aria-label="Quiet"><input type="color" id="meter-c1" aria-label="Middle"><input type="color" id="meter-c2" aria-label="Peak"></div>
           <div class="slider" style="margin-top:8px"><label for="band-low">Low</label><input type="range" id="band-low" min="1" max="100"><output id="band-low-v"></output></div>
           <div class="slider" style="margin-top:8px"><label for="band-mid">Mid</label><input type="range" id="band-mid" min="1" max="100"><output id="band-mid-v"></output></div>
           <div class="slider" style="margin-top:8px"><label for="band-high">High</label><input type="range" id="band-high" min="1" max="100"><output id="band-high-v"></output></div>
+          <div class="actions" style="margin-top:8px"><button id="music-auto" class="btn small">Auto</button></div>
         </div>
       </div>
     </section>
@@ -298,7 +303,7 @@ const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "lumea-token", THEME_KEY = "lumea-page-theme";
 const GITHUB = "https://github.com/ugurcandede/Lumea";
 // Modes that ignore the picked colour (the others -- Breathe, Pulse -- animate it).
-const IGNORES_COLOR = ["rainbow", "cycle", "spectrum", "beat", "flow"];
+const IGNORES_COLOR = ["rainbow", "cycle", "spectrum", "beat", "flow", "meter"];
 let ws, state = null, info = null, pcName = "", paired = false, retry = 0, retryTimer = null;
 
 // No pinch / double-tap zoom, even where the viewport meta is ignored (iOS).
@@ -425,8 +430,14 @@ function render() {
   if (music) {
     const mu = $("music"); mu.replaceChildren(chip("Off", !music.mode, () => cmd("music.set_mode", null)));
     for (const m of music.modes) mu.append(chip(cap(m), music.mode === m, () => cmd("music.set_mode", m)));
-    $("music-tune").hidden = !music.mode; slider("sens", music.sensitivity);
+    $("music-tune").hidden = !music.mode; $("gain-v").textContent = (music.gain > 0 ? "+" : "") + music.gain + "%";
+    $("gain-down").disabled = music.gain <= -20; $("gain-up").disabled = music.gain >= 20;
     for (const b of ["low", "mid", "high"]) slider("band-" + b, music.bands[b]);
+    slider("dynamics", music.dynamics);
+    slider("limit-low", music.limits.low); slider("limit-high", music.limits.high);
+    $("meter-colors").hidden = music.mode !== "meter";
+    music.meter_colors.forEach((c, i) => { if (!busy.has("meter-c" + i)) $("meter-c" + i).value = c; });
+    $("music-auto").disabled = music.auto; $("music-auto").textContent = music.auto ? "Listening…" : "Auto";
   }
 
   // devices
@@ -607,8 +618,17 @@ function bindSlider(id, name, ...pre) {
 }
 bindSlider("brightness", "set_brightness");
 bindSlider("speed", "set_effect_speed");
-bindSlider("sens", "music.set_sensitivity");
+$("gain-down").onclick = () => state && cmd("music.set_gain", state.plugins.music.gain - 5);
+$("gain-up").onclick = () => state && cmd("music.set_gain", state.plugins.music.gain + 5);
 for (const b of ["low", "mid", "high"]) bindSlider("band-" + b, "music.set_band", b);
+bindSlider("dynamics", "music.set_dynamics");
+for (const w of ["low", "high"]) bindSlider("limit-" + w, "music.set_limit", w);
+for (const i of [0, 1, 2]) {
+  const id = "meter-c" + i, el = $(id), send = throttled(80, (v) => cmd("music.set_meter_color", i, v));
+  el.addEventListener("input", () => { busy.add(id); send(el.value); });
+  el.addEventListener("change", () => setTimeout(() => busy.delete(id), 300));
+}
+$("music-auto").onclick = () => cmd("music.auto");
 
 $("power").onclick = () => state && cmd("set_power", !state.power);
 $("pc").onclick = () => { if ($("pc").classList.contains("switchable")) $("sheet").hidden = false; };

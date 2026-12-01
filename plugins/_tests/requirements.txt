@@ -1,0 +1,3 @@
+# Test-only: on top of Lumea's own requirements.txt (python -m pytest plugins/_tests).
+pytest
+pytest-cov
