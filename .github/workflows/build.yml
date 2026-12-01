@@ -69,7 +69,7 @@ jobs:
         include:
           - os: windows-latest
             artifact: Lumea-windows
-          - os: macos-14        # Apple Silicon (arm64)
+          - os: macos-15        # Apple Silicon (arm64); GitHub retired macos-14
             artifact: Lumea-macos-arm64
 
     env:
