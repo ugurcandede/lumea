@@ -120,10 +120,13 @@ jobs:
         # relies on this {COMPANY}/{PRODUCT}/{VERSION} layout.
         # winrt imports foundation.collections at run time (reading an advert's
         # service UUIDs), out of Nuitka's sight; without it every scan comes back empty.
+        # winrt 4 keeps each namespace's projection table in a _table.pywinrt beside its
+        # module, a data file Nuitka leaves out unless told; without it a scan fails.
         run: |
           python -m nuitka main.py \
             --mode=onefile \
             --include-module=winrt.windows.foundation.collections \
+            --include-package-data=winrt \
             --msvc=latest \
             --assume-yes-for-downloads \
             --enable-plugins=pyside6 \
