@@ -1,5 +1,5 @@
 """Music mode: the lights follow whatever the PC is playing -- Pulse, Spectrum,
-Beat or Flow. Windows (WASAPI loopback) and macOS 13+ (ScreenCaptureKit).
+Beat, Flow or Meter. Windows (WASAPI loopback) and macOS 13+ (ScreenCaptureKit).
 
 capture.py listens, engine.py turns audio into a colour per tick, row.py is the
 row in the editor. Frames go through api.begin_live / live_frame, the same path
@@ -8,6 +8,7 @@ as the app's effects. Read plugins/README.md for the plugin contract.
 
 import json
 import logging
+import os
 import sys
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
@@ -18,6 +19,9 @@ from . import capture, engine
 from .row import Row
 
 log = logging.getLogger(__name__)
+# LUMEA_MUSIC_TRACE=1: once a second, log what the engine sees and does (for tuning).
+_TRACE = bool(os.environ.get("LUMEA_MUSIC_TRACE"))
+_TRACE_TICKS = 30
 
 INTERVAL_MS = 33            # ~30 colour frames/s; slower links get the newest frame
 _SETTINGS = "plugin_music"
@@ -33,25 +37,33 @@ class Plugin:
     def __init__(self, api):
         self.api = api
         s = QSettings()
-        # Defaults from the keys Lumea used while music mode was built in.
-        self.sensitivity = s.value(f"{_SETTINGS}/sensitivity",
-                                   s.value("music_sensitivity", engine.DEFAULT_SENSITIVITY, type=int), type=int)
-        self.bands = json.loads(s.value(f"{_SETTINGS}/bands_json",
-                                        s.value("music_bands_json", json.dumps(engine.DEFAULT_BANDS))))
+        # New keys since 1.1.0: the old ones (and the built-in mode's music_*) meant a
+        # fixed level and band cuts, which read wrongly as a window width and weights.
+        gain = s.value(f"{_SETTINGS}/gain", engine.DEFAULT_GAIN, type=int)
+        self.gain = engine.GAIN_STEP * round(gain / engine.GAIN_STEP)   # onto the steps
+        self.bands = json.loads(s.value(f"{_SETTINGS}/weights_json", json.dumps(engine.DEFAULT_BANDS)))
+        self.dynamics = s.value(f"{_SETTINGS}/dynamics", engine.DEFAULT_DYNAMICS, type=int)
+        self.limits = json.loads(s.value(f"{_SETTINGS}/limits_json", json.dumps(engine.DEFAULT_LIMITS)))
+        default = [QColor(*c).name() for c in engine.DEFAULT_METER_COLORS]
+        self.meter_colors = json.loads(s.value(f"{_SETTINGS}/meter_colors_json", json.dumps(default)))
         self.mode = None                     # None, or one of engine.MODES
         self._capture = None
         self._engine = None
         self._base = (255, 255, 255)         # the picker's colour and the presets, kept
         self._palette = []                   # from state() on `changed` (not read per tick)
         self._row = None
+        self._auto = None                    # (Engine.band_db, Engine.colour_levels) per tick while Auto listens
+        self._trace = []                     # the last second's ticks, with _TRACE
         self._timer = QTimer()
         self._timer.setInterval(INTERVAL_MS)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)   # coarse timers run ~20 fps
         self._timer.timeout.connect(self._tick)
         api.changed.connect(self._on_changed)
         self._on_changed()
-        api.register("music", self.state, {"set_mode": self.set_mode, "set_sensitivity": self.set_sensitivity,
-                                           "set_band": self.set_band})
+        api.register("music", self.state, {"set_mode": self.set_mode, "set_gain": self.set_gain,
+                                           "set_band": self.set_band, "set_dynamics": self.set_dynamics,
+                                           "set_limit": self.set_limit, "set_meter_color": self.set_meter_color,
+                                           "auto": self.start_auto})
 
     def stop(self):
         self.api.changed.disconnect(self._on_changed)
@@ -63,8 +75,14 @@ class Plugin:
         return self._row
 
     def state(self):
-        return {"modes": list(engine.MODES), "mode": self.mode, "sensitivity": self.sensitivity,
-                "bands": dict(zip(engine.BANDS, self.bands))}
+        return {"modes": list(engine.MODES), "mode": self.mode, "gain": self.gain,
+                "bands": dict(zip(engine.BANDS, self.bands)), "dynamics": self.dynamics,
+                "limits": dict(zip(("low", "high"), self.limits)),
+                "meter_colors": list(self.meter_colors), "auto": self.auto_running}
+
+    @property
+    def auto_running(self):
+        return self._auto is not None
 
     # ---- commands (the row, and the remote through api.call) ----------------
 
@@ -87,27 +105,77 @@ class Plugin:
                 self.api.show_status(str(e))
                 self._refresh()              # drop the clicked chip's check
                 return
-            self._engine = engine.Engine(self._capture.rate, self.sensitivity, self.bands)
+            self._engine = engine.Engine(self._capture.rate, self.gain, self.bands, self.dynamics,
+                                         self.limits)
+            self._engine.meter_colors = [QColor(h).getRgb()[:3] for h in self.meter_colors]
         self.mode = mode
         self._timer.start()
         self.api.begin_live(self._label(), f"{self._label()}. Bluetooth strips may lag behind the music.")
         self._refresh()
 
-    def set_sensitivity(self, value):
-        if isinstance(value, int) and 1 <= value <= 100:
-            self.sensitivity = value
-            if self._engine is not None:
-                self._engine.sensitivity = value
-            QSettings().setValue(f"{_SETTINGS}/sensitivity", value)
-            self._refresh()
+    def set_gain(self, value):
+        """Gain in percent: engine._GAIN_RANGE, in steps of engine.GAIN_STEP."""
+        lo, hi = engine._GAIN_RANGE
+        if type(value) is int and lo <= value <= hi and value % engine.GAIN_STEP == 0:
+            self._set(value, self.bands, self.dynamics)
 
     def set_band(self, band, value):
         if band in engine.BANDS and isinstance(value, int) and 1 <= value <= 100:
-            i = engine.BANDS.index(band)
-            self.bands[i] = value
+            bands = list(self.bands)
+            bands[engine.BANDS.index(band)] = value
+            self._set(self.gain, bands, self.dynamics)
+
+    def set_dynamics(self, value):
+        if isinstance(value, int) and 0 <= value <= 100:
+            self._set(self.gain, self.bands, value)
+
+    def set_limit(self, which, value):
+        """The ``"low"`` or ``"high"`` limit (0-100). The other one moves along if it
+        has to, so high stays at least engine._LIMIT_GAP above low."""
+        if which not in ("low", "high") or not isinstance(value, int) or not 0 <= value <= 100:
+            return
+        gap = engine._LIMIT_GAP
+        low, high = self.limits
+        if which == "low":
+            low = min(value, 100 - gap)
+            high = max(high, low + gap)
+        else:
+            high = max(value, gap)
+            low = min(low, high - gap)
+        self._auto = None                    # a change by hand (or the remote) wins over Auto
+        self.limits = [low, high]
+        if self._engine is not None:
+            self._engine.limits = list(self.limits)
+        QSettings().setValue(f"{_SETTINGS}/limits_json", json.dumps(self.limits))
+        self._refresh()
+
+    def set_meter_color(self, index, color):
+        """Meter's colour ``index`` (0 quiet, 1 middle, 2 peak) as "#rrggbb"."""
+        if isinstance(index, int) and 0 <= index < 3 and isinstance(color, str) and QColor(color).isValid():
+            self.meter_colors[index] = QColor(color).name()
             if self._engine is not None:
-                self._engine.bands[i] = value
-            QSettings().setValue(f"{_SETTINGS}/bands_json", json.dumps(self.bands))
+                self._engine.meter_colors[index] = QColor(color).getRgb()[:3]
+            QSettings().setValue(f"{_SETTINGS}/meter_colors_json", json.dumps(self.meter_colors))
+            self._refresh()
+
+    def _set(self, gain, bands, dynamics):
+        self._auto = None                    # a change by hand (or the remote) wins over Auto
+        self.gain, self.bands, self.dynamics = gain, list(bands), dynamics
+        if self._engine is not None:
+            e = self._engine
+            e.gain, e.bands, e.dynamics = gain, list(bands), dynamics
+        s = QSettings()
+        s.setValue(f"{_SETTINGS}/gain", gain)
+        s.setValue(f"{_SETTINGS}/weights_json", json.dumps(self.bands))
+        s.setValue(f"{_SETTINGS}/dynamics", dynamics)
+        self._refresh()
+
+    def start_auto(self):
+        """Listen for engine.AUTO_TICKS while the lights run, then set the bands and
+        Dynamics for the running mode from what was heard (see engine.auto_settings);
+        Gain and the limits stay as they are."""
+        if self.mode is not None and self._auto is None:
+            self._auto = []
             self._refresh()
 
     def _explain(self, mode):
@@ -173,6 +241,7 @@ class Plugin:
     def _halt(self):
         """Stop ticking and listening; the lights are the app's business."""
         self.mode = None
+        self._auto = None                    # a half-heard Auto changes nothing
         self._timer.stop()
         if self._capture is not None:
             self._capture.close()
@@ -210,6 +279,39 @@ class Plugin:
             self._lost("Music stopped: the audio device went away.")
             return
         self.api.live_frame(self._engine.step(samples, self.mode, self._base, self._palette))
+        e = self._engine
+        if self._row is not None:
+            self._row.show_levels(e.bars, e.shown, e.shaped, e.light)
+        if _TRACE:
+            self._trace.append((e.shown, e.rank, e.band_db, e.beat))
+            if len(self._trace) >= _TRACE_TICKS:
+                self._log_trace()
+        if self._auto is not None:
+            self._auto.append((self._engine.band_db, self._engine.colour_levels))
+            if len(self._auto) >= engine.AUTO_TICKS:
+                self._finish_auto()
+
+    def _log_trace(self):
+        e, ticks = self._engine, self._trace
+        self._trace = []
+        shown = [s for s, _, _, _ in ticks]
+        ranks = [r for _, r, _, _ in ticks]
+        heard = [db for _, _, db, _ in ticks if db is not None]
+        dbs = "/".join(f"{sum(d[i] for d in heard) / len(heard):.0f}" for i in range(3)) if heard else "-"
+        log.info("trace %s gain=%+d%% dyn=%d limits=%s bands=%s | rank min/avg/max %.2f/%.2f/%.2f | "
+                 "light min/avg/max %.2f/%.2f/%.2f | band dB %s | heard %d/%d flat %.2f | beats %d",
+                 self.mode, e.gain, e.dynamics, e.limits, e.bands, min(ranks), sum(ranks) / len(ranks),
+                 max(ranks), min(shown), sum(shown) / len(shown), max(shown), dbs, len(heard), len(ticks),
+                 e._flat or 0.0, sum(b for _, _, _, b in ticks))
+
+    def _finish_auto(self):
+        result = engine.auto_settings(self._auto, self.mode, self.gain, self.limits)
+        self._auto = None
+        if result is None:
+            self.api.show_status("Auto needs music playing.")
+            self._refresh()
+            return
+        self._set(*result)
 
     def _lost(self, why):
         self._halt()

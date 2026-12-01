@@ -117,6 +117,8 @@ class Plugin:
    - `api`: the `plugin_api.API_VERSION` you wrote against, as `"major.minor"`. A Lumea runs the plugin if the
      major matches and its minor is at least this. (`API_VERSION`: additions bump the minor; anything that
      could break an existing plugin bumps the major.)
+   - `about` (optional): a longer plain-text paragraph (no markdown, ~250–500 characters). The app ignores it; the
+     website shows it on the plugin's tile, so it stays in step with the plugin.
 
 2. `python tools/plugins.py index` — fills in `files` (sha256 of every file) and `requires`.
 3. `python tools/plugins.py check` — must print `ok`.

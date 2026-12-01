@@ -14,14 +14,15 @@
     },
     "music": {
       "name": "Music mode",
-      "description": "The lights follow whatever your PC plays: Pulse, Spectrum, Beat or Flow. Windows and macOS 13+.",
-      "version": "1.0.1",
+      "description": "The lights follow whatever your PC plays: Pulse, Spectrum, Beat, Flow or Meter. Windows and macOS 13+.",
+      "about": "Pulse: your colour, brightness following the music. Spectrum: bass red, mids green, treble blue. Beat: steps through your presets on every beat. Flow: a turning hue, faster when louder. Meter: green to red with the loudness, like a VU meter, in colours you pick. It adapts to the track. Low and high limits pick the part of the music the light answers, Gain and Spread shape how much of it gets past them; Auto tunes the mix.",
+      "version": "1.1.0",
       "api": "3.0",
       "files": {
-        "__init__.py": "f6e46282b8b5139965ea4428e67a29df73b94a34d17c1e0c30db0d4d119e0115",
+        "__init__.py": "101a603ba4463ef29229ac2e70674fa52925292100cffc0a9ebccba35c1a74f8",
         "capture.py": "87792a64bc631ab3b5a09f72eed70c6861bccf80166c92eae97f492cf5b9b1e8",
-        "engine.py": "dca6223c53c5876540507ca6f4ea5bb1d28cff9a36ca7d21ef60155f6e4ec3da",
-        "row.py": "a98a77e92fe2606d4af6ca1bdc378a0487631f2f655b9e3584d8b3ac170ef7cf"
+        "engine.py": "8807376bdd8124d15d8270ab10ffbf3b12a24ef6d514431cadf865e7f8ea08f0",
+        "row.py": "bae1889c8cd9e48665caf29b34dab6a2c33c417473515bd50390b464642ef413"
       },
       "requires": [
         "collections",
@@ -42,12 +43,12 @@
     "remote-control": {
       "name": "Remote control",
       "description": "Control Lumea from your phone, tablet or another computer on the same network.",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "api": "3.0",
       "files": {
         "__init__.py": "2ff0149774807af2f5853ea015edeac49a7e71015c40606ed85bb2b412c114a8",
         "discovery.py": "6e1e7f0977388f2c2514e80fa575dbdd2fb9bd7a639b586fd623abc5f18d0aa3",
-        "page.html": "1a3c3172de52e2b4ab24db60b99b4300db22cfb8413dbd150a78ee10134688d5",
+        "page.html": "1deed3ab46b850378db91b700bf4ddccf2edb9749ac4655c49407332f1942762",
         "pairing.py": "a97009204b0accd203b015b187bd9d169d14773fb3ea7e1602910d5cd18ae1f2",
         "panel.py": "3e3cff743fc12f42b25829c15d8781889e7cb16bedb3a4b02f1167ff5fc894a7",
         "server.py": "a78a0a6b50f35899752c5a5dc784e75e09e4c234f126a52965c1eb1258a902fe"
