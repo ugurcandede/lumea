@@ -11,7 +11,8 @@ description: How to use Lumea
 1. **Scan** — lists the strips nearby. Lumea never touches Bluetooth before you
    scan, so opening it can't steal a connection from anything else.
 2. **Tick** the strips you want, then press **Connect**. Double-click a row to
-   give it an **alias**; the bin icon (or a right-click) forgets a saved strip.
+   give it an **alias**; the bin icon (or right-click › **Forget this strip**)
+   forgets a saved strip.
 3. Pick a colour. Commands go to every connected target at once.
 
 The same button turns into **Disconnect** once everything ticked is linked, and
@@ -41,7 +42,7 @@ command it sent. Each strip remembers its own.
 ## Colour, brightness, power
 
 Drag across the colour square and the hue bar, or type a hex colour into the
-field under the presets; the strips follow live.
+field at the end of the presets row; the strips follow live.
 **Brightness** scales the colour itself rather than sending a firmware command,
 because that command differs between strip variants and isn't confirmed.
 
@@ -80,15 +81,36 @@ alone, never the screen.
 | **Spectrum** | bass drives red, mids green, treble blue |
 | **Beat** | steps through your presets on every beat |
 | **Flow** | the hue keeps turning, faster the louder the music |
+| **Meter** | like a VU meter: the colour says how loud, quiet → middle → peak (green, yellow, red by default; pick them under **Colors**) |
 
-**Sensitivity** — how loud the music must be to light up fully: raise it for
-quiet tracks, lower it if everything sits at full. **Low / Mid / High** turn
-down a band that dominates, usually the bass.
+It adapts to the track: the light follows how loud the music is now compared
+with its last few seconds, so a quiet track lights up like a loud one.
+**Brightness** alone sets how bright the peaks get; silence and steady noise
+stay dark.
+
+**Low / High limit** — the two handles on the level bar: the part of the music
+the light responds to. Quieter than the low limit stays dark, louder than the
+high limit is full (drag the low one right to keep only the strong beats). **Gain** — **−** / **+** turn the
+music down or up before the limits, by up to 20% in steps of 5%, the same
+factor either way: more gain lets more of it past the limits. **Spread**
+widens the ups and downs before the limits, so loud moments reach full
+and quiet ones dark more often (0 is the music as heard); in Spectrum it pulls
+the colours apart instead. **Low / Mid / High** — the sliders under each
+part of the spectrum: how much each band drives the light (in Spectrum: red,
+green, blue). **Auto** listens for about 8 seconds and sets Spread and the
+bands for what's playing in the current mode; Gain and the limits stay as you
+set them. Under **Listens to**, the spectrum shows where the sound is; under
+**Reacts**, the level bar marks how loud it is now after Gain and Spread,
+between the limit handles: left of the low one is dark, right of the high one
+full, and the bright part between them is what the light gets (in Meter, a VU meter in its colours under it; the dot at its end shows
+the colour being sent). Click the lit mode chip
+again to turn Music off.
 
 Bluetooth strips may lag behind the music: BLE only carries so many updates a
 second, and fewer the more strips are connected, so frames it can't keep up
 with are dropped. Music mode listens to the output device that is the default
-when it starts; after switching speakers or headphones, pick the mode again.
+when it starts; after switching speakers or headphones, turn Music off and
+pick the mode again.
 
 ## PC RGB <small>(Windows)</small>
 
@@ -136,6 +158,9 @@ current colour.
 
 - **Theme** — Auto follows the system; or fixed Light / Dark
 - **Tray icon** colour
-- **Updates** — checks GitHub for a newer version and installs it
+- **Updates** — Lumea checks GitHub at launch and once a day; a banner offers a
+  new version (its × hides that one until the next), and **Check now** checks on
+  demand. It installs itself on Windows and from Homebrew on macOS; otherwise it
+  opens the release page
 - **Manage plugins** — install, update, remove and switch plugins on or off
 - **Send anonymous usage stats** — see the [FAQ]({{ '/faq' | relative_url }})
