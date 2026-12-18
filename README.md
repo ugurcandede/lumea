@@ -88,6 +88,7 @@ them up).
 - **SteelSeries RGB** *(Windows, plugin)* — an Apex 3 keyboard and/or Rival 650 mouse as devices in the list, driverless
 - **Effects** — Rainbow, Breathe and Cycle on every device, with a speed control
 - **Music mode** *(plugin)* — the lights follow whatever your PC is playing, on Windows and macOS 13+
+- **System monitor** *(Windows, plugin)* — the lights follow GPU temperature or CPU usage (average or busiest core), green → yellow → red by default
 - **Plugins** — optional add-ons, installed from Settings › Manage plugins, such as **Remote control** from your phone
 
 ## MSI motherboard RGB (plugin · Windows)
@@ -106,6 +107,16 @@ If a SteelSeries **Apex 3** keyboard or **Rival 650** mouse is plugged in, Lumea
 - **Driverless** — pure USB HID via [`hidapi`](https://pypi.org/project/hidapi/), like the MSI plugin.
 - **Static color only**, following the picker and Lumea's effects. No brick risk (plain HID output reports; nothing is written to onboard flash).
 - Verified on an **Apex 3** and a **Rival 650**. Other SteelSeries models are ignored.
+
+## System monitor (plugin · Windows)
+
+Install **System monitor** from Settings › Manage plugins, then pick **GPU temp** or **CPU usage** in its row under Effect: the lights the picker drives turn from a cool to a hot colour as the PC works harder. Everything comes from Windows itself — no monitoring app, no driver, no admin rights.
+
+- **GPU temp** — what Task Manager shows, from the graphics driver (any vendor whose driver reports it).
+- **CPU usage** — **Average** of all cores (Task Manager's number) or the **Busiest core** (shows a game held back by one thread).
+- Everything sits in a popover behind one line in the editor: **Refresh** (0.5–5 s) sets how often it reads (for CPU usage also how long it averages); **Range**: drag the two handles; **Blend**: **Smooth** slides from cool to hot across the range, **Zones** is cool below it, middle inside, hot above; **Colors**: cool, middle and hot, from your presets.
+- No CPU **temperature**: Windows has no way to read it without a kernel driver or a monitoring app.
+- Like Music, it takes over the lights while on: picking an effect or Music turns it off, and the other way round.
 
 ## Effects
 

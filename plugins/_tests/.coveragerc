@@ -1,6 +1,8 @@
 [run]
 data_file = plugins/_tests/.coverage
-source = plugins/music
+source =
+    plugins/music
+    plugins/system_monitor
 
 [report]
 show_missing = true
