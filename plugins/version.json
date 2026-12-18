@@ -58,6 +58,19 @@
         "segno"
       ]
     },
+    "system_monitor": {
+      "name": "System monitor",
+      "description": "The lights follow your GPU temperature or CPU usage, from Windows itself \u2014 nothing else to install. Windows.",
+      "version": "1.0.0",
+      "api": "3.0",
+      "files": {
+        "__init__.py": "927b42f94397d076e457fc15152c9836e7296c95cd9acc526c7d096686f9e634",
+        "levels.py": "ac913c0f5125950ecd8a5874dbd4a4b96fe7f36f0f300be8a41c290310b79257",
+        "row.py": "6be29422199514fd01ddd16c200077bd91ed76fb0c7635d8ca5a88221a8c45bc",
+        "sensors.py": "55c5d1419961bde83399f88f067aa6823eb3a72c96267997937f72a22d749048"
+      },
+      "requires": []
+    },
     "steelseries": {
       "name": "SteelSeries",
       "description": "Apex 3 keyboard and Rival 650 mouse lighting as devices in the list, driverless. Windows.",
