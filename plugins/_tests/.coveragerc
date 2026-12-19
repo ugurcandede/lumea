@@ -3,6 +3,7 @@ data_file = plugins/_tests/.coverage
 source =
     plugins/music
     plugins/system_monitor
+    plugins/remote-control
 
 [report]
 show_missing = true

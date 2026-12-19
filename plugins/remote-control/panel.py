@@ -1,9 +1,11 @@
 """The Remote control panel on the Plugins page: the QR, the address and PIN to open
 it by hand, how many browsers are connected, and an Options button whose popover
-holds the port and Reset pairings. The popover is a Qt.Popup window (a click
+holds the port, the paired browsers (each can be forgotten) and Reset pairings. The popover is a Qt.Popup window (a click
 outside closes it) around the app's rounded "panel" frame, as the System monitor's
 is. The widgets carry the app's object names (rowName, rowSub, sectionLabel,
 value, ghost, window, panel), so the app's stylesheet styles them."""
+
+import time
 
 import segno
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QRectF, Qt
@@ -38,7 +40,7 @@ class Panel(QWidget):
         options = QPushButton("Options")
         options.setObjectName("ghost")
         options.setCursor(Qt.CursorShape.PointingHandCursor)
-        options.setToolTip("The port, other addresses of this PC, Reset pairings")
+        options.setToolTip("The port, other addresses of this PC, the paired browsers")
         options.clicked.connect(lambda: self._open(options))
 
         pin_line = QHBoxLayout()
@@ -89,16 +91,17 @@ class Panel(QWidget):
         self._also = _label("", "rowSub")
         self._also.setWordWrap(True)
         self._also.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._browsers = QVBoxLayout()      # one row per paired browser, rebuilt by refresh()
+        self._browsers.setSpacing(6)
         reset = QPushButton("Reset pairings")
         reset.setObjectName("ghost")
+        reset.setToolTip("A new PIN; every paired browser has to pair again")
         reset.clicked.connect(self._reset)
         pairing = QHBoxLayout()
         pairing.setSpacing(6)
-        pairing.addWidget(_label("Pairings", "sectionLabel", 64))
-        pairing.addWidget(reset)
+        pairing.addWidget(_label("Paired", "sectionLabel", 64))
         pairing.addStretch()
-        reset_note = _label("A new PIN; every paired browser has to pair again.", "rowSub")
-        reset_note.setWordWrap(True)
+        pairing.addWidget(reset)
 
         panel = QFrame()
         panel.setObjectName("panel")
@@ -110,7 +113,7 @@ class Panel(QWidget):
         body.addWidget(self._port_note)
         body.addWidget(self._also)
         body.addLayout(pairing)
-        body.addWidget(reset_note)
+        body.addLayout(self._browsers)
         # A transparent popup window around the panel, so its rounded corners show.
         menu = QWidget(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                        | Qt.WindowType.NoDropShadowWindowHint)
@@ -145,6 +148,37 @@ class Panel(QWidget):
         self._also.setText("Also on " + ", ".join(f"{ip}:{port}" for ip in ips[1:]) if len(ips) > 1 else "")
         self._also.setVisible(len(ips) > 1)
         self._qr.setPixmap(_qr_pixmap(pair_url(ips[0], port, pin), self.devicePixelRatioF()))
+        self._fill_browsers()
+
+    def _fill_browsers(self):
+        while self._browsers.count():
+            item = self._browsers.takeAt(0)
+            item.widget().deleteLater()
+        server = self._plugin.server
+        connected = server.connected_browsers()
+        browsers = self._plugin.pairing.browsers()
+        if not browsers:
+            self._browsers.addWidget(_label("No browser yet.", "rowSub"))
+        for b in browsers:
+            name = _label(b["name"] or "A browser", "rowName")
+            when = _label("Connected" if b["id"] in connected else _ago(b["seen"]), "rowSub")
+            forget = QPushButton("Forget")
+            forget.setObjectName("ghost")
+            forget.setToolTip("Unpair it: it needs the PIN again")
+            forget.clicked.connect(lambda _c=False, bid=b["id"]: self._plugin.server.forget_browser(bid))
+            text = QVBoxLayout()
+            text.setContentsMargins(0, 0, 0, 0)
+            text.setSpacing(0)
+            text.addWidget(name)
+            text.addWidget(when)
+            row = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.addLayout(text, 1)
+            line.addWidget(forget)
+            self._browsers.addWidget(row)
+        if self._menu.isVisible():
+            self._menu.adjustSize()
 
     def _apply_port(self):
         text = self._port.text()
@@ -169,6 +203,19 @@ class Panel(QWidget):
     def _reset(self):
         self._menu.hide()
         self._plugin.reset()                # drop_clients -> clients_changed -> refresh
+
+
+def _ago(seen):
+    """When a browser was last seen, as the list says it."""
+    if seen is None:
+        return "Paired before Lumea kept names"
+    s = max(0, int(time.time()) - seen)
+    for limit, size, unit in ((3600, 60, "min"), (86400, 3600, "h"), (None, 86400, "day")):
+        if limit is None or s < limit:
+            n = s // size
+            if n == 0:
+                return "Last seen just now"
+            return f"Last seen {n} {unit}{'s' if unit == 'day' and n != 1 else ''} ago"
 
 
 def _qr_pixmap(text, dpr):

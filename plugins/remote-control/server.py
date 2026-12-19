@@ -10,19 +10,23 @@ every response it sent was empty.
 Protocol (JSON text frames on the WebSocket):
 
     browser -> Lumea   {"type": "hello", "token": "..."}        resume a pairing
-                       {"type": "pair", "pin": "123456"}        pair; answered with a token
+                       {"type": "pair", "pin": "123456", "name": "Chrome on Android"}
+                                                                 pair; answered with a token, and
+                                                                 the PIN changes (one use each)
                        {"type": "unpair"}                       forget this browser's token, then close
                        {"type": "cmd", "name": "set_color", "args": ["#ff0000"]}
     Lumea -> browser   {"type": "welcome", "name": "<PC>", "token": "..."(after pair)}
                        {"type": "denied", "reason": "..."}      then the socket closes
                        {"type": "state", "state": {...}}        LumeaAPI.state(), on every change
                        {"type": "frame", "color": "#rrggbb"}    effect / music colour, <= 10/s
-                       {"type": "info", "port": 8765, "phones": 2, "peers": [{"name", "url"}]}
+                       {"type": "info", "port": 8765, "browsers": 2, "peers": [{"name", "url"}]}
                                                                  this server and the other Lumea PCs
                                                                  found on the network (discovery.py)
                        {"type": "error", "message": "..."}      a command was refused
 
-Nothing but "hello" / "pair" is accepted before a socket is paired. Commands are
+A WebSocket whose Origin is another site is refused, so a page elsewhere can't use
+the visitor's browser to guess the PIN. Nothing but "hello" / "pair" is accepted
+before a socket is paired. Commands are
 an explicit allow-list of LumeaAPI methods with checked argument types, or
 "<plugin>.<command>" for what another plugin registered (state()["plugins"]; the
 page draws a plugin's controls from its "ui", see plugins/README.md).
@@ -32,9 +36,9 @@ import json
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSysInfo, QTimer, Signal
+from PySide6.QtCore import QObject, QSysInfo, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QHostAddress, QTcpServer
-from PySide6.QtWebSockets import QWebSocketServer
+from PySide6.QtWebSockets import QWebSocketProtocol, QWebSocketServer
 
 from .discovery import Discovery, lan_addresses  # noqa: F401  (lan_addresses: used via .server)
 
@@ -83,7 +87,7 @@ class Server(QObject):
         self._pairing = pairing
         self.port = port
         self.name = QSysInfo.machineHostName()
-        self._clients = {}                  # QWebSocket -> its token once paired, else None
+        self._clients = {}                  # QWebSocket -> its browser's id once paired, else None
 
         self._ws = QWebSocketServer("Lumea", QWebSocketServer.SslMode.NonSecureMode, self)
         self._ws.newConnection.connect(self._on_connection)
@@ -104,7 +108,19 @@ class Server(QObject):
 
     @property
     def paired_clients(self):
-        return sum(token is not None for token in self._clients.values())
+        return sum(browser is not None for browser in self._clients.values())
+
+    def connected_browsers(self):
+        """Ids (Pairing.browsers()) of the paired browsers connected now."""
+        return {browser for browser in self._clients.values() if browser is not None}
+
+    def forget_browser(self, browser):
+        """Unpair one browser from the panel; if it is connected, it is told and dropped."""
+        self._pairing.forget(browser)
+        for sock, b in list(self._clients.items()):
+            if b == browser:
+                self._deny(sock, "This browser was unpaired in Lumea. Pair again with the PIN.")
+        self.clients_changed.emit()
 
     def drop_clients(self):
         """After a pairing reset: their tokens are void, so close them."""
@@ -159,13 +175,23 @@ class Server(QObject):
 
     def _on_connection(self):
         sock = self._ws.nextPendingConnection()
+        # Browsers always send Origin: it must be this page's own address. (Other
+        # clients send none; without a token they get no further than pairing.)
+        origin = sock.origin()
+        if origin and QUrl(origin).authority() != sock.requestUrl().authority():
+            log.warning("remote: refused a WebSocket from %s", origin)
+            sock.close(QWebSocketProtocol.CloseCode.CloseCodePolicyViolated, "Wrong origin")
+            sock.deleteLater()
+            return
         self._clients[sock] = None
         sock.textMessageReceived.connect(lambda text, s=sock: self._on_message(s, text))
         sock.disconnected.connect(lambda s=sock: self._on_disconnected(s))
 
     def _on_disconnected(self, sock):
         if sock in self._clients:
-            del self._clients[sock]
+            browser = self._clients.pop(sock)
+            if browser is not None:
+                self._pairing.seen(browser)     # "last seen" is when it left
             sock.deleteLater()
             self.clients_changed.emit()
 
@@ -175,14 +201,15 @@ class Server(QObject):
             kind = msg["type"]
         except (ValueError, KeyError, TypeError):
             return self._send(sock, {"type": "error", "message": "Bad message."})
-        token = self._clients.get(sock)
-        if token is None:
-            if kind == "hello" and self._pairing.check(msg.get("token")):
-                self._welcome(sock, msg["token"])
+        browser = self._clients.get(sock)
+        if browser is None:
+            if kind == "hello" and (browser := self._pairing.check(msg.get("token"))):
+                self._welcome(sock, browser)
             elif kind == "pair":
-                token, why = self._pairing.pair(msg.get("pin", ""), sock.peerAddress().toString())
+                token, why = self._pairing.pair(msg.get("pin", ""), sock.peerAddress().toString(),
+                                                msg.get("name", ""))
                 if token:
-                    self._welcome(sock, token, new=True)
+                    self._welcome(sock, self._pairing.check(token), token)
                 else:
                     self._deny(sock, why)
             else:
@@ -191,20 +218,20 @@ class Server(QObject):
         if kind == "cmd":
             self._run(sock, msg.get("name"), msg.get("args", []))
         elif kind == "unpair":
-            self._pairing.revoke(token)
+            self._pairing.forget(browser)
             sock.close()                    # -> _on_disconnected -> clients_changed
 
-    def _welcome(self, sock, token, new=False):
-        self._clients[sock] = token
+    def _welcome(self, sock, browser, token=None):
+        self._clients[sock] = browser
         reply = {"type": "welcome", "name": self.name}
-        if new:
+        if token:                           # just paired: the browser keeps it
             reply["token"] = token
         self._send(sock, reply)
         self._send(sock, {"type": "state", "state": self._api.state()})
         self.clients_changed.emit()
 
     def _send_info(self):
-        self._broadcast({"type": "info", "port": self.port, "phones": self.paired_clients,
+        self._broadcast({"type": "info", "port": self.port, "browsers": self.paired_clients,
                          "peers": self._discovery.peers()})
 
     def _deny(self, sock, reason):
@@ -254,8 +281,8 @@ class Server(QObject):
 
     def _broadcast(self, msg):
         text = json.dumps(msg)
-        for sock, token in self._clients.items():
-            if token is not None:
+        for sock, browser in self._clients.items():
+            if browser is not None:
                 sock.sendTextMessage(text)
 
     @staticmethod

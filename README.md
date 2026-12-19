@@ -181,10 +181,11 @@ write one). **Random color** is the small example to start from.
 **Remote control** drives Lumea from a phone, tablet or another computer's browser on the same network: colour,
 brightness, presets, effects, every plugin that offers controls (Music, System monitor), the strips and devices, and
 the app's settings. Switch it on, then scan the
-QR shown under it (or open the address and enter the 6-digit PIN; five wrong PINs lock the sender out for a minute).
+QR shown under it (or open the address and enter the 6-digit PIN; each PIN pairs one browser, then a new one is shown;
+five wrong PINs lock the sender out for a minute).
 Windows asks once to let Lumea through the firewall: allow it on private networks. If several PCs run it, the page
-lists them and switches between them; each pairs on its own. Under **Options**, **Reset pairings** draws a new PIN
-and forgets every paired browser, and the port can be changed if something else uses it.
+lists them and switches between them; each pairs on its own. Under **Options** the paired browsers are listed (each
+can be forgotten), **Reset pairings** forgets them all, and the port can be changed if something else uses it.
 
 ## Privacy
 

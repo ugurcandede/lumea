@@ -444,7 +444,7 @@ function renderSettings() {
   if (!s) return;
   $("set-pc").textContent = pcName;
   $("set-addr").textContent = location.host;
-  $("set-phones").textContent = info ? info.phones : "–";
+  $("set-browsers").textContent = info ? info.browsers : "–";
   if (changed("app-theme", s.theme)) segment($("app-theme"), s.theme, (m) => cmd("set_theme", m));
   $("tray-color").checked = !!s.tray_color_icon;
   updateRow(s.update);
@@ -603,7 +603,16 @@ function goTab(tab) {
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => goTab(b.dataset.tab)));
 document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => goTab(b.dataset.go)));
 
-function pairWith(pin) { $("pair-msg").textContent = ""; connect({ type: "pair", pin: pin.replace(/\D/g, "") }); }
+// What the panel's list of paired browsers calls this one: "Chrome on Android".
+function browserName() {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\/|FxiOS/.test(ua) ? "Firefox"
+    : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android"
+    : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}
+function pairWith(pin) { $("pair-msg").textContent = ""; connect({ type: "pair", pin: pin.replace(/\D/g, ""), name: browserName() }); }
 $("pair-form").onsubmit = (e) => { e.preventDefault(); pairWith($("pin").value); };
 $("pin").addEventListener("input", () => { if ($("pin").value.replace(/\D/g, "").length === 6) pairWith($("pin").value); });
 

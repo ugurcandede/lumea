@@ -47,13 +47,13 @@
       "api": "3.0",
       "files": {
         "__init__.py": "2ff0149774807af2f5853ea015edeac49a7e71015c40606ed85bb2b412c114a8",
-        "discovery.py": "6e1e7f0977388f2c2514e80fa575dbdd2fb9bd7a639b586fd623abc5f18d0aa3",
+        "discovery.py": "f4d93b531dc4520675e3107a6357807776c386cfc8920556c3b9df79c73b17bf",
         "page.css": "e9e002be6aeb161b368b956e8c1f6b11f9ba5c6132e46c31082875ba8a623fd1",
-        "page.html": "ca7e62a587e9d338e8dda5a3badca970c312a0722f2058719ba84e6f4ef15f1a",
-        "page.js": "8cca33b6538b8d4decbd1ad1bbedb7020537b5c310ee54685ef448673c6cf468",
-        "pairing.py": "32e6f9fcffb9aec4dff557cad9e274bf7c60fb5218571dc18cd6d61b8cfa30df",
-        "panel.py": "72c1463a0fe8eaa7034b03343d5c22df4d4de8a3335dd1d1a0a23ed6fe203a0e",
-        "server.py": "e98c373653fee42e1f959e0835bee6adfccb6bb854dfe7e7bc219d6f55fff29b"
+        "page.html": "2533023b89964f70c6c3c9b16bafa2072a85c38267a29b05f2a85b9360c10b37",
+        "page.js": "6c479a3877e388253b3c27324a7ceade2fda072f49f75bb18f2b61e71398c89e",
+        "pairing.py": "250fa51cac2a7fb0a2256e7cd62c6ca09e958eecfb184e33a3b724de1bdc3630",
+        "panel.py": "838058735995ef6c96d7795546501c693e75dcd75b73fdfc33c13ffa2e27a84b",
+        "server.py": "f02349780307deda759e69f45f6c6222f695a974d3ff6d0024a941f71715d3d2"
       },
       "requires": [
         "PySide6.QtWebSockets",

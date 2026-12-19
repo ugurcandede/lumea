@@ -110,7 +110,7 @@ class Discovery(QObject):
                     continue
                 name, port = str(msg["name"])[:64], int(msg["port"])
                 hosts = [str(h) for h in msg.get("hosts", [])][:8]
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, AttributeError):    # AttributeError: JSON, not an object
                 continue
             # The sender's own LAN address, not just where the datagram came from:
             # a PC with VM / WSL adapters may still send from one of those.
