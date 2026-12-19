@@ -44,6 +44,11 @@ class Pairing:
     def check(self, token):
         return isinstance(token, str) and _digest(token) in self._tokens
 
+    def revoke(self, token):
+        """Forget one browser's pairing (it unpaired itself)."""
+        self._tokens.discard(_digest(token))
+        self._save()
+
     def reset(self):
         self.pin = _new_pin()
         self._tokens.clear()

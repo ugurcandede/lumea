@@ -2,7 +2,8 @@
 state and commands.
 
 A plain QTcpServer takes every connection and looks at the request: a WebSocket
-upgrade is handed to QWebSocketServer, anything else gets the page (or a 404).
+upgrade is handed to QWebSocketServer, anything else gets one of the page's files
+(FILES) or a 404.
 QHttpServer isn't used: PySide6 can't hand a QHttpServerResponse back to C++, so
 every response it sent was empty.
 
@@ -10,6 +11,7 @@ Protocol (JSON text frames on the WebSocket):
 
     browser -> Lumea   {"type": "hello", "token": "..."}        resume a pairing
                        {"type": "pair", "pin": "123456"}        pair; answered with a token
+                       {"type": "unpair"}                       forget this browser's token, then close
                        {"type": "cmd", "name": "set_color", "args": ["#ff0000"]}
     Lumea -> browser   {"type": "welcome", "name": "<PC>", "token": "..."(after pair)}
                        {"type": "denied", "reason": "..."}      then the socket closes
@@ -22,7 +24,8 @@ Protocol (JSON text frames on the WebSocket):
 
 Nothing but "hello" / "pair" is accepted before a socket is paired. Commands are
 an explicit allow-list of LumeaAPI methods with checked argument types, or
-"<plugin>.<command>" for what another plugin registered (state()["plugins"]).
+"<plugin>.<command>" for what another plugin registered (state()["plugins"]; the
+page draws a plugin's controls from its "ui", see plugins/README.md).
 """
 
 import json
@@ -40,7 +43,13 @@ log = logging.getLogger(__name__)
 DEFAULT_PORT = 8765
 FRAME_INTERVAL_MS = 100
 _MAX_HEAD = 8192                    # request head larger than this is dropped
-_PAGE = Path(__file__).with_name("page.html")
+_HERE = Path(__file__).parent
+# path -> (file, Content-Type): all the page is; read per request, so they stay in step.
+FILES = {
+    b"/": ("page.html", b"text/html"),
+    b"/page.css": ("page.css", b"text/css"),
+    b"/page.js": ("page.js", b"text/javascript"),
+}
 
 # name -> argument types (a tuple per argument; type(None) where None is allowed)
 _NONE = type(None)
@@ -74,8 +83,7 @@ class Server(QObject):
         self._pairing = pairing
         self.port = port
         self.name = QSysInfo.machineHostName()
-        self._clients = {}                  # QWebSocket -> paired?
-        self._page = _PAGE.read_bytes()
+        self._clients = {}                  # QWebSocket -> its token once paired, else None
 
         self._ws = QWebSocketServer("Lumea", QWebSocketServer.SslMode.NonSecureMode, self)
         self._ws.newConnection.connect(self._on_connection)
@@ -96,7 +104,7 @@ class Server(QObject):
 
     @property
     def paired_clients(self):
-        return sum(self._clients.values())
+        return sum(token is not None for token in self._clients.values())
 
     def drop_clients(self):
         """After a pairing reset: their tokens are void, so close them."""
@@ -140,10 +148,10 @@ class Server(QObject):
             self._ws.handleConnection(sock)
             return
         parts = head.split(b" ", 2)
-        found = len(parts) > 1 and parts[0] == b"GET" and parts[1].split(b"?")[0] == b"/"
-        body = self._page if found else b"Not found"
+        found = FILES.get(parts[1].split(b"?")[0]) if len(parts) > 1 and parts[0] == b"GET" else None
+        body, kind = ((_HERE / found[0]).read_bytes(), found[1]) if found else (b"Not found", b"text/plain")
         sock.write(b"HTTP/1.1 " + (b"200 OK" if found else b"404 Not Found") + b"\r\n"
-                   + b"Content-Type: " + (b"text/html" if found else b"text/plain") + b"; charset=utf-8\r\n"
+                   + b"Content-Type: " + kind + b"; charset=utf-8\r\n"
                    + b"Content-Length: " + str(len(body)).encode() + b"\r\n"
                    + b"Cache-Control: no-store\r\nConnection: close\r\n\r\n" + body)
         sock.disconnectFromHost()
@@ -151,12 +159,13 @@ class Server(QObject):
 
     def _on_connection(self):
         sock = self._ws.nextPendingConnection()
-        self._clients[sock] = False
+        self._clients[sock] = None
         sock.textMessageReceived.connect(lambda text, s=sock: self._on_message(s, text))
         sock.disconnected.connect(lambda s=sock: self._on_disconnected(s))
 
     def _on_disconnected(self, sock):
-        if self._clients.pop(sock, None) is not None:
+        if sock in self._clients:
+            del self._clients[sock]
             sock.deleteLater()
             self.clients_changed.emit()
 
@@ -166,13 +175,14 @@ class Server(QObject):
             kind = msg["type"]
         except (ValueError, KeyError, TypeError):
             return self._send(sock, {"type": "error", "message": "Bad message."})
-        if not self._clients.get(sock):
+        token = self._clients.get(sock)
+        if token is None:
             if kind == "hello" and self._pairing.check(msg.get("token")):
-                self._welcome(sock)
+                self._welcome(sock, msg["token"])
             elif kind == "pair":
                 token, why = self._pairing.pair(msg.get("pin", ""), sock.peerAddress().toString())
                 if token:
-                    self._welcome(sock, token)
+                    self._welcome(sock, token, new=True)
                 else:
                     self._deny(sock, why)
             else:
@@ -180,11 +190,14 @@ class Server(QObject):
             return
         if kind == "cmd":
             self._run(sock, msg.get("name"), msg.get("args", []))
+        elif kind == "unpair":
+            self._pairing.revoke(token)
+            sock.close()                    # -> _on_disconnected -> clients_changed
 
-    def _welcome(self, sock, token=None):
-        self._clients[sock] = True
+    def _welcome(self, sock, token, new=False):
+        self._clients[sock] = token
         reply = {"type": "welcome", "name": self.name}
-        if token:
+        if new:
             reply["token"] = token
         self._send(sock, reply)
         self._send(sock, {"type": "state", "state": self._api.state()})
@@ -241,8 +254,8 @@ class Server(QObject):
 
     def _broadcast(self, msg):
         text = json.dumps(msg)
-        for sock, paired in self._clients.items():
-            if paired:
+        for sock, token in self._clients.items():
+            if token is not None:
                 sock.sendTextMessage(text)
 
     @staticmethod

@@ -78,7 +78,35 @@ class Plugin:
         return {"modes": list(engine.MODES), "mode": self.mode, "gain": self.gain,
                 "bands": dict(zip(engine.BANDS, self.bands)), "dynamics": self.dynamics,
                 "limits": dict(zip(("low", "high"), self.limits)),
-                "meter_colors": list(self.meter_colors), "auto": self.auto_running}
+                "meter_colors": list(self.meter_colors), "auto": self.auto_running, "ui": self._ui()}
+
+    def _ui(self):
+        """The remote's controls for Music (see "Remote control" in plugins/README.md)."""
+        controls = [{"type": "choice", "command": "set_mode", "value": self.mode,
+                     "options": [[None, "Off"]] + [[m, m.capitalize()] for m in engine.MODES]}]
+        settings = []
+        if self.mode is not None:
+            lo, hi = engine._GAIN_RANGE
+            # In the desktop row's order: what it listens to, then how the light reacts.
+            settings = [{"type": "button", "label": "Listening…" if self.auto_running else "Auto",
+                         "command": "auto", "disabled": self.auto_running,
+                         "hint": "Listens for a while and sets the limits for this track"}]
+            settings += [{"type": "range", "label": band.capitalize(), "command": "set_band", "args": [band],
+                          "min": 1, "max": 100, "value": value, "unit": "%"}
+                         for band, value in zip(engine.BANDS, self.bands)]
+            settings += [
+                {"type": "interval", "label": "Limits", "command": "set_limit", "min": 0, "max": 100,
+                 "value": list(self.limits), "gap": engine._LIMIT_GAP, "unit": "%"},
+                {"type": "stepper", "label": "Gain", "command": "set_gain", "min": lo, "max": hi,
+                 "step": engine.GAIN_STEP, "value": self.gain, "unit": "%", "signed": True},
+                {"type": "range", "label": "Spread", "command": "set_dynamics", "min": 0, "max": 100,
+                 "value": self.dynamics, "unit": "%"},
+            ]
+            if self.mode == "meter":
+                settings.append({"type": "colors", "label": "Colors", "command": "set_meter_color",
+                                 "names": ["Quiet", "Middle", "Peak"], "values": list(self.meter_colors)})
+        return {"label": "Music", "live": self.mode is not None, "uses_color": self.mode == "pulse",
+                "controls": controls, "settings": settings}
 
     @property
     def auto_running(self):
