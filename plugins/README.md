@@ -94,7 +94,43 @@ class Plugin:
   (black), effects, and spacing its pushes to a slow device by how long the last one took.
 - To let other plugins — the remote control — see and drive yours: `api.register(name, state_fn, {command: fn})`.
   It shows as `state()["plugins"][name]` and runs through `api.call(name, command, args)`; the command checks
-  its arguments, they come from a phone.
+  its arguments, they come from a phone. Call `api.notify()` whenever that state moves. To appear on the remote,
+  describe your controls under `"ui"` in that state (next section).
+
+## Remote control
+
+The remote's page draws a section for every registered plugin whose state has a `"ui"` key, from that
+description alone: a new plugin shows up on phones without a change to the Remote control plugin. Return it from
+`state_fn`, so it always matches the plugin's state; leave out what doesn't apply right now (the settings of a
+mode that isn't running).
+
+```python
+"ui": {
+    "label": "Music",            # the section's title; sections are sorted by it
+    "live": True,                # this plugin drives the lights now (an "On" mark on the section)
+    "uses_color": False,         # while live, does the light follow the picked colour? (no: the wheel dims)
+    "controls": [...],           # always shown
+    "settings": [...],           # optional: under a Settings fold
+}
+```
+
+Every control is a dict with `type`, an optional `label` (a `choice` without one fills the line), an optional
+`hint`, and — except `text` — a `command` it runs as `<name>.<command>` with `args` (optional, prepended) and
+then the value. `disabled: True` greys it out.
+
+| `type` | Fields | Runs |
+|---|---|---|
+| `choice` | `options` `[[value, text], ...]`, `value` | `command(*args, value)` |
+| `range` | `min`, `max`, `step` (1), `value`, `unit` (`"%"`, `" °C"`) | `command(*args, value)`, at most every 80 ms while dragged |
+| `interval` | one bar with two handles: `min`, `max`, `value` `[low, high]`, `gap` (0: how close they may get), `unit`, `mark` (optional: a reading shown on the bar) | `command(*args, "low", value)` or `command(*args, "high", value)`; the plugin moves the other one along if it has to |
+| `stepper` | `min`, `max`, `step`, `value`, `unit`, `signed` (shows +) | `command(*args, value ± step)` |
+| `colors` | `names` `["Quiet", ...]`, `values` `["#rrggbb", ...]` | `command(*args, index, "#rrggbb")` |
+| `toggle` | `value` (bool) | `command(*args, checked)` |
+| `button` | `label` is its text | `command(*args)` |
+| `text` | `value` (a string) | — (a read-only line, e.g. a reading) |
+
+A type the page doesn't know is skipped, so a newer plugin still works on an older remote, minus that control.
+Music and System monitor are worked examples (`Plugin._ui`).
 - Everything runs on the app's single event loop: no threads, no blocking calls. Use Qt (`QTimer`,
   `QNetworkAccessManager`, `QTcpServer`, …) or `async` code.
 - Import your own modules relatively (`from . import page`); read your own files relative to `__file__`.

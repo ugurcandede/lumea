@@ -4,7 +4,8 @@ Windows itself -- no monitoring app, no driver, no admin rights.
 sensors.py reads, levels.py turns a reading into a colour, row.py is the row in the
 editor. A reading comes every Refresh interval; between two, the colour eases from
 one to the next. Frames go through api.begin_live / live_frame, the same path as
-the app's effects and Music. Read plugins/README.md for the plugin contract.
+the app's effects and Music. It registers as "system_monitor", so the remote control
+can show and drive it. Read plugins/README.md for the plugin contract.
 """
 
 import json
@@ -19,6 +20,7 @@ from .row import Row
 FRAME_MS = 33               # ~30 colour frames/s, like Music
 _SETTINGS = "plugin_system_monitor"
 _LABELS = {"gpu": "System: GPU temp", "cpu": "System: CPU usage"}
+_UNITS = {"gpu": "°C", "cpu": "%"}
 
 
 class Plugin:
@@ -54,10 +56,14 @@ class Plugin:
         self._frame_timer.setTimerType(Qt.TimerType.PreciseTimer)   # coarse timers run ~20 fps
         self._frame_timer.timeout.connect(self._frame)
         api.changed.connect(self._on_changed)
+        api.register("system_monitor", self.state, {
+            "set_source": self.set_source, "set_measure": self.set_measure, "set_blend": self.set_blend,
+            "set_refresh": self.set_refresh, "set_limit": self.set_limit, "set_color": self.set_color})
 
     def stop(self):
         self.api.changed.disconnect(self._on_changed)
         self.set_source(None)
+        self.api.unregister("system_monitor")
 
     def editor_widget(self):
         self._row = Row(self)
@@ -65,6 +71,39 @@ class Plugin:
 
     def label(self):
         return _LABELS[self.source]
+
+    def state(self):
+        """state()["plugins"]["system_monitor"]: the choices, the reading and the
+        remote's controls (see "Remote control" in plugins/README.md)."""
+        return {"source": self.source, "value": self.value, "measure": self.measure, "blend": self.blend,
+                "refresh": self.refresh, "limits": self.limits, "colors": list(self.colors), "ui": self._ui()}
+
+    def _ui(self):
+        controls = [{"type": "choice", "command": "set_source", "value": self.source,
+                     "options": [[None, "Off"], ["gpu", "GPU temp"], ["cpu", "CPU usage"]]}]
+        settings = []
+        if self.source is not None:
+            unit = _UNITS[self.source]
+            controls.append({"type": "text", "label": "Reading",
+                             "value": f"{self.value:.0f} {unit}" if self.value is not None else "…"})
+            if self.source == "cpu":
+                settings.append({"type": "choice", "label": "Measure", "command": "set_measure",
+                                 "value": self.measure, "options": [["average", "Average"],
+                                                                    ["busiest", "Busiest core"]]})
+            low, high = self.limits_now()
+            span_lo, span_hi = levels.SPANS[levels.range_key(self.source, self.measure)]
+            settings += [
+                {"type": "choice", "label": "Refresh", "command": "set_refresh", "value": self.refresh,
+                 "options": [[s, f"{s:g} s"] for s in levels.REFRESH_S]},
+                {"type": "interval", "label": "Limits", "command": "set_limit", "min": span_lo, "max": span_hi,
+                 "value": [low, high], "gap": levels.LIMIT_GAP, "unit": f" {unit}", "mark": self.value},
+                {"type": "choice", "label": "Blend", "command": "set_blend", "value": self.blend,
+                 "options": [["smooth", "Smooth"], ["zones", "Zones"]]},
+                {"type": "colors", "label": "Colors", "command": "set_color", "names": ["Cool", "Middle", "Hot"],
+                 "values": list(self.colors)},
+            ]
+        return {"label": "System", "live": self.source is not None, "uses_color": False,
+                "controls": controls, "settings": settings}
 
     def limits_now(self):
         """The running source's limits; with none, the GPU's."""
@@ -208,6 +247,7 @@ class Plugin:
         self._cpu = self._usages = None
 
     def _refresh(self):
+        self.api.notify()                    # state()["plugins"]["system_monitor"] moved
         if self._row is not None:
             self._row.refresh()
 

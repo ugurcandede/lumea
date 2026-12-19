@@ -315,3 +315,57 @@ def test_zones_change_the_moment_a_reading_crosses_a_limit(plugin, win, fake_gpu
         assert frames[-2:] == ["#00ff00", "#ffcc00"]
     finally:
         win.api.frame.disconnect(frames.append)
+
+
+# ---- the remote control (state()["plugins"]["system_monitor"]) ------------------------------------------
+
+def test_registers_for_the_remote(plugin, win):
+    ui = win.api.state()["plugins"]["system_monitor"]["ui"]
+    assert ui["label"] == "System" and ui["live"] is False and ui["settings"] == []
+    assert [value for value, _ in ui["controls"][0]["options"]] == [None, "gpu", "cpu"]
+
+
+def test_unregisters_on_stop(win, fake_gpu, fake_cpu):
+    p = Plugin(win.api)
+    p.stop()
+    assert "system_monitor" not in win.api.state()["plugins"]
+
+
+def test_ui_while_the_gpu_runs(plugin, win, fake_gpu):
+    fake_gpu.readings = [62.4]
+    assert win.api.call("system_monitor", "set_source", ["gpu"])
+    ui = win.api.state()["plugins"]["system_monitor"]["ui"]
+    assert ui["live"] is True and ui["uses_color"] is False
+    assert ui["controls"][1] == {"type": "text", "label": "Reading", "value": "62 °C"}
+    assert [c["label"] for c in ui["settings"]] == ["Refresh", "Limits", "Blend", "Colors"]
+    limits = ui["settings"][1]
+    assert (limits["min"], limits["max"], limits["value"], limits["unit"], limits["mark"]) == (20, 110, [40, 85],
+                                                                                            " °C", 62.4)
+
+
+def test_ui_cpu_adds_measure(plugin, fake_cpu):
+    plugin.set_source("cpu")
+    ui = plugin.state()["ui"]
+    assert ui["controls"][1]["value"] == "…"                 # no reading yet
+    assert ui["settings"][0]["label"] == "Measure"
+    assert ui["settings"][2]["min"] == 0 and ui["settings"][2]["max"] == 100 and ui["settings"][2]["mark"] is None
+
+
+def test_ui_controls_drive_the_plugin(plugin, win, fake_gpu):
+    plugin.set_source("gpu")
+    by_label = {c["label"]: c for c in plugin.state()["ui"]["settings"]}
+    call = win.api.call
+    assert call("system_monitor", by_label["Limits"]["command"], ["high", 95])
+    assert call("system_monitor", by_label["Refresh"]["command"], [1])
+    assert call("system_monitor", by_label["Blend"]["command"], ["zones"])
+    assert call("system_monitor", by_label["Colors"]["command"], [2, "#abcdef"])
+    assert plugin.limits["gpu"] == [40, 95] and plugin.refresh == 1 and plugin.blend == "zones"
+    assert plugin.colors[2] == "#abcdef"
+
+
+def test_a_reading_notifies(plugin, win, fake_gpu, monkeypatch):
+    plugin.set_source("gpu")
+    calls = []
+    monkeypatch.setattr(win.api, "notify", lambda: calls.append(1))
+    plugin._read()
+    assert calls == [1]

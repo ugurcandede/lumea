@@ -100,6 +100,44 @@ def test_one_notify_per_change(plugin, win):
     assert len(calls) == 2
 
 
+def test_ui_off_shows_only_the_modes(plugin):
+    ui = plugin.state()["ui"]
+    assert ui["label"] == "Music" and ui["live"] is False and ui["settings"] == []
+    assert [value for value, _ in ui["controls"][0]["options"]] == [None, *engine.MODES]
+
+
+def test_ui_settings_follow_the_mode(plugin, fake_capture):
+    start(plugin, "meter")
+    ui = plugin.state()["ui"]
+    assert ui["live"] is True and ui["uses_color"] is False and ui["controls"][0]["value"] == "meter"
+    assert [c["label"] for c in ui["settings"]] == ["Auto", "Low", "Mid", "High", "Limits", "Gain", "Spread",
+                                                    "Colors"]
+    start(plugin, "pulse")
+    ui = plugin.state()["ui"]
+    assert ui["uses_color"] is True and "Colors" not in [c["label"] for c in ui["settings"]]
+
+
+def test_ui_controls_drive_the_plugin(plugin, win, fake_capture):
+    """What the remote sends for each control (plugins/README.md) reaches the plugin."""
+    start(plugin, "meter")
+    ui = plugin.state()["ui"]
+    by_label = {c["label"]: c for c in ui["settings"]}
+    call = win.api.call
+
+    def send(c, *value):
+        assert call("music", c["command"], [*c.get("args", []), *value])
+
+    send(by_label["Mid"], 33)
+    send(by_label["Limits"], "high", 70)
+    send(by_label["Gain"], by_label["Gain"]["value"] + by_label["Gain"]["step"])
+    send(by_label["Colors"], 1, "#123456")
+    send(ui["controls"][0], "flow")
+    assert plugin.bands[1] == 33 and plugin.limits[1] == 70 and plugin.gain == engine.GAIN_STEP
+    assert plugin.meter_colors[1] == "#123456" and plugin.mode == "flow"
+    send(plugin.state()["ui"]["settings"][0])         # Auto
+    assert plugin.auto_running and plugin.state()["ui"]["settings"][0]["disabled"] is True
+
+
 # ---- modes -------------------------------------------------------------------------------------------
 
 def test_set_mode_starts_the_lights(plugin, win, fake_capture):

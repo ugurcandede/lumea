@@ -72,6 +72,23 @@ class _Device:
             log.exception("%s open failed", cls.name)
             return None
 
+    def _write(self, packet):
+        # hidapi reports a failed write by returning -1, not by raising. The usual cause:
+        # the device went away and came back (a wireless receiver re-pairing, a replug),
+        # leaving this handle dead. Open it again once; if that fails too, raise, so the
+        # app logs it and says so (ui._push_device) instead of the colour silently not landing.
+        if self._dev.write(packet) >= 0:
+            return
+        log.warning("%s: write failed (%s), opening it again", self.name, self._dev.error())
+        self.close()
+        path = _find_path(self.pid, self.interface)
+        if path is None:
+            raise OSError(f"{self.name} is not connected")
+        self._dev = hid.device()
+        self._dev.open_path(path)
+        if self._dev.write(packet) < 0:
+            raise OSError(f"HID write failed: {self._dev.error()}")
+
     def close(self):
         try:
             self._dev.close()
@@ -88,8 +105,8 @@ class Apex3(_Device):
 
     def set_color(self, r, g, b):
         """(r, g, b) with the brightness already applied by the app."""
-        self._dev.write(protocol.apex3_brightness(100))  # enable; the app dims via RGB scaling
-        self._dev.write(protocol.apex3_color(r, g, b))
+        self._write(protocol.apex3_brightness(100))  # enable; the app dims via RGB scaling
+        self._write(protocol.apex3_color(r, g, b))
 
 
 class Rival650(_Device):
@@ -100,8 +117,8 @@ class Rival650(_Device):
     subtitle = "Mouse · USB"
 
     def set_color(self, r, g, b):
-        """(r, g, b) with the brightness already applied by the app. ~45 ms: 32 HID
-        writes; the app spaces its pushes to this device accordingly."""
-        for zone_id in protocol.RIVAL650_ZONES:      # 8 LEDs, 4 packets each
-            for pkt in protocol.rival650_packets(zone_id, r, g, b):
-                self._dev.write(pkt)
+        """(r, g, b) with the brightness already applied by the app. ~15 ms: 10 HID
+        writes (protocol.rival650_frame); the app spaces its pushes to this device
+        accordingly."""
+        for pkt in protocol.rival650_frame(r, g, b):
+            self._write(pkt)
