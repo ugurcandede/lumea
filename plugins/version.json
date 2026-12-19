@@ -74,11 +74,11 @@
     "steelseries": {
       "name": "SteelSeries",
       "description": "Apex 3 keyboard and Rival 650 mouse lighting as devices in the list, driverless. Windows.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": "3.0",
       "files": {
-        "__init__.py": "e801dbbb9b0bc992f85e9479ef2d5f7327338cb098796153d3bbfede8104e122",
-        "protocol.py": "f91e9838ba164d48c9cee1b914c5a03483479acc7fa378ec6151ad5eaa73ebaa"
+        "__init__.py": "5c7822ce7d8565a09b81fb9b1fdea7922c1953cbb3b2aa4cb1fa90ca455b0874",
+        "protocol.py": "c4df8fdabc25a722e445f74f6d8b7296b8df43aa645cb22aaca7232a1f88170b"
       },
       "requires": []
     }
